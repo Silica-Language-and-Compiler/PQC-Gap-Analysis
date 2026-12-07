@@ -46,12 +46,12 @@ Nothing here changes code. Each decision is recorded in `development-plan/roadma
 | **P-2** | **TLS profile model.** Fix the option name (`tls_profile`), its closed set of values and its rules in `bees.config`, for TRUST, TEMPUS and BEAM mode. **BEAM mode's profile follows what stock Erlang/OTP can negotiate: PQC waits until the BEAM supports it** (owner's ruling, 2026-12-03; see step 5.5). Proposed values: `semp_default` (today's behaviour), `cnsa2` (ML-KEM-1024, ML-DSA-87, AES-256-GCM only), `cnsa2_hybrid` (SecP384r1MLKEM1024, ML-DSA-87), `cnsa1` (P-384, ECDSA P-384, RSA ≥ 3072). Also decide how `classical_allowed_certs` (D44) works inside each profile. | The schema is a one-way change (rule 2), and every later algorithm step plugs into it. Designing the full set now avoids adding options one at a time. | 1.2, 2.1, 2.2, 3.3 | A2-1 (design) |
 | **P-3** | **TEMPUS algorithm-agility scheme.** Specify the `alg` field in the token map and in the identity descriptor, and how `peer_id` is derived from the encoded public key of any length. Also set the size budgets: ML-DSA-87 public keys are 2592 bytes and signatures 4627 bytes, against today's 32 and 64 bytes. The native edge's `MSG_MAX` of 4096 is already smaller than one ML-DSA-87 signature. Check the frame, gossip-descriptor and view limits too. | TEMPUS is not yet released. After release this is a breaking wire change for every edge node and producer. | 1.1, 2.3 | A4-3 (design), A3-2 (design) |
 | **P-4** | **Release signing: algorithm and key custody.** ML-DSA-87, or LMS in an HSM if P-1 is (a). Decide where the key lives (not on GitHub Actions runners), who holds it, and the verification procedure users follow. | Users pin the first published verification key. Changing algorithm or key after the first signed release forces every user to re-trust. | 1.7 | A4-4 (decision) |
-| **P-5** | **Board crypto library.** Run the measurement spike first: wolfSSL's memory use on the NUCLEO-L476RG and the ESP32-S3, and its license (GPL or commercial) against BEES's Apache 2.0. Send the Mbed TLS vendor inquiry at the same time. Then decide: Mbed TLS (stays classical, D41 and D44 stay), wolfSSL (ML-KEM and LMS verification, D41 can be retired), or a split. | The board TLS port is not yet built. Building it on Mbed TLS and then switching would mean porting it twice. The answer also decides whether boards can ever be TEMPUS nodes, and whether the classical fallback (A2-3) needs work for boards at all. | 3.2, 2.2 (board part of A2-3), 5.1 | A5-2 |
+| **P-5** | **Board crypto roadmap.** The boards stay on Mbed TLS: wolfSSL cannot be used for licensing reasons (owner's ruling, 2026-12-04). Send the formal vendor inquiry to the Mbed TLS / TF-PSA-Crypto maintainers for ML-KEM, ML-DSA and Ed25519 roadmap dates, record the answer, and set a review date. Decide whether the boards need LMS verification; if so, use a permissively licensed verifier such as Cisco's `hash-sigs`. Until Mbed TLS ships ML-KEM, boards stay classical and D41 and D44 stay. | The board TLS port is not yet built. The answer tells it whether to leave room for ML-KEM, and whether boards can ever be TEMPUS nodes. | 3.2, 5.1 | A5-2 |
 | **P-6** | **Record that BEES owns all cryptography.** All encryption, post-quantum included, is BEES's, not Silica's. Update `inter-nodal-modes.md` §3.2 (the profile "adopted from Silica's `tls_quantum_safe_future.md`") and `gap-ledger.md` S-13 (Silica TLS intrinsics replacing the native edge) to say so. | P-2's profile model is then defined in BEES alone, with no outside party able to freeze it, and no step of this plan waits on Silica. | P-2, P-8 | A5-5 |
 | **P-7** | **BEAM-mode breaking defaults.** Decide now, while there are no users: refuse `transport tcp` off loopback unless explicitly acknowledged; offer per-peer classical opt-in (N2T Q2 option (b)) as a stricter setting. | These tighten existing behaviour. They are free before 1.0 and breaking after it. | 1.6 | A6-2, A6-3 (decision), A5-3 |
 | **P-8** | **Commit the cryptographic inventory.** Section 3.3 of the gap analysis, as `contract/cbom.cdx.json` (CycloneDX 1.6 CBOM, facts only) with its readable view `contract/cryptography.md` in project-bees, linked from its README. **Drafted 2026-12-03, not yet committed.** Still to do: name an owner for each surface, add exposure and data-lifetime flags, and add a `tools/` check that compares the CBOM with the TLS and TEMPUS native code. Every later step updates both files. | It is where Phases 1 to 5 record each decision. It is cheap and blocks nothing. | All | A1-1, A1-2, A1-3 |
 
-**Exit criteria:** P-1 to P-4 and P-6 to P-8 decided and recorded. P-5's spike is under way: it may finish during Phase 1, but before step 3.2.
+**Exit criteria:** P-1 to P-4 and P-6 to P-8 decided and recorded. P-5's vendor inquiry is sent: the answer may arrive later, and is recorded when it does.
 
 ---
 
@@ -80,7 +80,7 @@ Each step adds a profile row, a native capability or a test asset. Existing tria
 | Step | Work | Gaps |
 |---|---|---|
 | **2.1** | **New profiles in the engine table, for TRUST and TEMPUS** (BEAM mode gets PQC only through step 5.5). `cnsa2` (group `MLKEM1024`; suite `TLS_AES_256_GCM_SHA384` only; sigalg `mldsa87`), `cnsa2_hybrid` (`SecP384r1MLKEM1024`, `mldsa87`), `cnsa1` (`secp384r1`, `ecdsa_secp384r1_sha384`, security level 3 for RSA ≥ 3072). Each offers a single group, so a server never sees a classical key share. The OpenSSL names were confirmed on 2026-12-03 (gap analysis §11, item 2). | A2-2, A2-4, A2-5, A4-1 (TLS), A4-2 |
-| **2.2** | **Classical fallback hardening.** Where classical must be allowed, it is P-384, not X25519, under the CNSA profiles. This covers BEAM mode against stock OTP and the D44 board peers. **The board part depends on P-5:** if wolfSSL is chosen, board peers need no classical fallback and only BEAM mode is done here. | A2-3 |
+| **2.2** | **Classical fallback hardening.** Where classical must be allowed, it is P-384, not X25519, under the CNSA profiles. This covers BEAM mode against stock OTP and the D44 board peers on Mbed TLS. | A2-3 |
 | **2.3** | **ML-DSA-87 in the TEMPUS native edge.** Sign and verify beside Ed25519, using the `alg` field from step 1.1, for producer tokens, proof of possession and self-signed TEMPUS certificates. | A4-3 (algorithm), A3-2 (algorithm) |
 | **2.4** | **Boot capability checks.** A node refuses to start when its chosen profile's groups or signature algorithms are missing from the loaded OpenSSL. It never falls back silently. | A5-1 |
 | **2.5** | **Test PKI for the new profiles.** ML-DSA-87 and P-384 CAs and leaves in `tools/bees_test_certs.sh` and the `tools/bees_*_certs.py` scripts. Trials for each profile on all three platforms. Note: the OpenSSL 4.1.0 on the Linux test machine lacks `openssl.cnf` (gap analysis, platform test); tools that call `openssl req` must set `OPENSSL_CONF` or the file must be installed. | Supports 2.1 to 2.3 |
@@ -97,7 +97,7 @@ These steps depend on parties outside the BEES core: client platforms and board 
 | Step | Work | Gaps |
 |---|---|---|
 | **3.1** | **Example clients.** Bring the Python, Kotlin, Swift, Silica, C# and Rust clients to the new profiles, or record clearly which platform cannot (Swift's Network framework lacks Ed25519; .NET's `MLKem.IsSupported` is false on the test host; JDKs before 27 lack the hybrid group). Re-check after each platform release. | A5-4 |
-| **3.2** | **Board TLS port on the P-5 library.** Built once, on the library P-5 chose. With wolfSSL: ML-KEM on the boards, and LMS verification if needed. With Mbed TLS: classical, still under D41 and D44, and boards stay out of TEMPUS unless the library gains Ed25519 or ML-DSA. | A5-2 (build) |
+| **3.2** | **Board TLS port on Mbed TLS.** Classical, under D41 and D44, with P-384 in place of X25519 (step 2.2). Boards stay out of TEMPUS unless Mbed TLS gains Ed25519 or ML-DSA. ML-KEM is added when Mbed TLS ships it (P-5 tracks the date). LMS verification, if P-5 needs it, comes from a permissively licensed verifier. | A5-2 (build) |
 | **3.3** | **Mitigation plan (POA&M).** A POA&M section in this file (`pqc_plan.md`) with product, affected algorithm, criticality, owner, milestone and exit criteria for each remaining classical path: the boards (if still classical after P-5), BEAM mode against stock OTP, EPMD, and client platforms. Linked from the release-1.0 definition of done. Optionally, classical-allowed peers get a narrower default permission spec. | A6-1, A6-5 |
 
 **Exit criteria:** the clients that matter can use the target default profile, and every path that cannot has a POA&M row.
@@ -119,7 +119,7 @@ If P-1 says the 1.0 default stays `semp_default`, Phase 4 moves after 1.0. Users
 
 | Step | Work |
 |---|---|
-| **5.1** | Retire `classical_allowed_certs` (D44) and the D41 relaxation once the boards do ML-KEM (from P-5 and step 3.2). |
+| **5.1** | Retire `classical_allowed_certs` (D44) and the D41 relaxation once Mbed TLS ships ML-KEM and the boards use it (P-5, step 3.2). |
 | **5.2** | Under policy (a): move release signing to LMS in the HSM, if P-4 chose ML-DSA-87 as an interim. Announce it with the same procedure as a key rotation. |
 | **5.3** | Retire ChaCha20 and Ed25519 from `semp_default` when no supported client needs them. |
 | **5.4** | Re-run the gap analysis against the BEES commit of each release, and update the inventory and POA&M. |
@@ -135,7 +135,6 @@ If P-1 says the 1.0 default stays `semp_default`, Phase 4 moves after 1.0. Users
 | Add groups or signature algorithms one at a time to `make_ctx` | The profile table (1.2) exists | Each addition would be reworked into the table later, with golden churn each time. |
 | Extend the audit line one field at a time | Step 1.3 does it once | Each change rewrites goldens on three platforms. |
 | Add ML-DSA to TEMPUS | The `alg` field and size budgets (1.1) exist | ML-DSA keys and signatures do not fit today's fixed 32/64-byte formats or the 4096-byte `MSG_MAX`. |
-| Build the board TLS port | P-5 is decided | A port to the wrong library is done twice. |
 | Sign a release with a key in CI or a stopgap algorithm | P-4 is decided | Users pin the first key. Changing it means re-trust. |
 | Change the default profile | Phases 2 and 3 are done | Clients and peers that cannot follow would be cut off. The switch would be reverted or repeated. |
 | Start the external security review | Phase 4 is done (or Phase 1, if the default switch is after 1.0) | A review before the formats are final must be repeated. |
@@ -151,7 +150,7 @@ If P-1 says the 1.0 default stays `semp_default`, Phase 4 moves after 1.0. Users
 | A1-3 | P-8 | | A4-3 | P-3 → 1.1 → 2.3 |
 | A2-1 | P-2 → 1.2 | | A4-4 | P-4 → 1.7 (→ 5.2) |
 | A2-2 | 2.1 | | A4-5 | 2.6 |
-| A2-3 | 2.2 (board part depends on P-5) | | A5-1 | 2.4 |
+| A2-3 | 2.2 | | A5-1 | 2.4 |
 | A2-4 | 2.1 | | A5-2 | P-5 → 3.2 (→ 5.1) |
 | A2-5 | 2.1 | | A5-3 | P-7 → 1.6, 4.1, 5.5 (BEAM part) |
 | A3-1 | 2.6 | | A5-4 | 3.1 |
@@ -172,7 +171,7 @@ The longest chain, and the one to start first, is:
 
 Running beside it:
 
-- **P-5's measurement spike**, which gates step 3.2 and part of step 2.2.
+- **P-5's Mbed TLS vendor inquiry**, whose answer shapes step 3.2 and step 5.1.
 - **P-4 and step 1.7** (release signing). These have no code dependency on the rest and can be finished early.
 
 The schedule risk is outside BEES: the client platforms in step 3.1 and the board library in P-5 and step 3.2. Starting those conversations in Phase 0 keeps them off the critical path.
